@@ -33,6 +33,17 @@
   }
 }
 
+@layer utilities {
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* Evitar auto-zoom de iOS Safari al enfocar campos de formulario menores a 16px */
 @media (max-width: 768px) {
   input:not([type="checkbox"]):not([type="radio"]),
