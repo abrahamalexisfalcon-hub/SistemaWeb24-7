@@ -193,12 +193,24 @@ export const ValidacionCierre: React.FC = () => {
       if (saved) {
         const parsed = JSON.parse(saved);
         const listaMateriales = (parsed.materialesSeleccionados || [])
-          .filter((m: { materialId?: number | null; esPersonalizado?: boolean }) => !m.esPersonalizado && m.materialId != null)
-          .map((m: { materialId: number; cantidad?: number }) => ({
-            materialId: m.materialId,
-            descripcion: null,
-            cantidad: m.cantidad || 1,
-          }));
+          .filter(
+            (m: { materialId?: number | null; descripcion?: string; esPersonalizado?: boolean }) =>
+              (m.esPersonalizado && Boolean((m.descripcion || '').trim())) ||
+              (!m.esPersonalizado && typeof m.materialId === 'number' && m.materialId > 0)
+          )
+          .map((m: { materialId?: number | null; descripcion?: string; cantidad?: number; esPersonalizado?: boolean }) =>
+            m.esPersonalizado
+              ? {
+                  materialId: null,
+                  descripcion: (m.descripcion || '').trim().slice(0, 200),
+                  cantidad: Math.max(1, m.cantidad || 1),
+                }
+              : {
+                  materialId: m.materialId ?? null,
+                  descripcion: null,
+                  cantidad: Math.max(1, m.cantidad || 1),
+                }
+          );
         return {
           evaluacionAveria: parsed.evaluacion || '',
           detalleSolucion: parsed.solucion || '',
@@ -402,7 +414,10 @@ export const ValidacionCierre: React.FC = () => {
             evaluacionAveria: requestPayload.evaluacionAveria,
             detalleSolucion: requestPayload.detalleSolucion,
             sugerencias: requestPayload.sugerencias || '',
-            materiales: requestPayload.materiales,
+            materiales:
+              cierreRes?.materiales && cierreRes.materiales.length > 0
+                ? cierreRes.materiales
+                : requestPayload.materiales,
             fotoInicialUrl: fotoInicialServidor,
             fotoFinalUrl: fotoFinalServidor,
             fotosEvidencia: fotosServidor,

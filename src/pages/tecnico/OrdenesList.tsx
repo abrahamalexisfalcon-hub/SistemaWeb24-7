@@ -3,6 +3,7 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useOrdenes } from '../../context/OrdenesContext';
 import { TecnicoLayout } from '../../components/tecnico';
 import frame26 from '../../assets/Frame 26.svg';
+import googleMapsSvg from '../../assets/google-maps.svg';
 import type { OrdenResumenTecnico, EstadoOrden } from '../../types';
 import { Search, MapPin, Clock, User, RefreshCw, WifiOff, ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatearFechaOrden } from '../../utils/dateFormatter';
@@ -169,7 +170,16 @@ export const OrdenesList: React.FC = () => {
       .filter(Boolean)
       .join(', ');
     const destino = encodeURIComponent(direccionCompleta);
-    window.open(`https://www.waze.com/ul?q=${destino}&navigate=yes`, '_blank');
+    window.open(`https://www.waze.com/ul?q=${destino}&navigate=yes`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenGoogleMaps = (e: React.MouseEvent, orden: OrdenResumenTecnico) => {
+    e.stopPropagation();
+    const direccionCompleta = [orden.direccion, orden.distrito, 'Lima']
+      .filter(Boolean)
+      .join(', ');
+    const destino = encodeURIComponent(direccionCompleta);
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${destino}`, '_blank', 'noopener,noreferrer');
   };
 
   return (
@@ -362,15 +372,26 @@ export const OrdenesList: React.FC = () => {
                           )}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={(e) => handleOpenWaze(e, orden)}
-                        title="Abrir ruta en Waze"
-                        aria-label="Abrir ruta en Waze"
-                        className="flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:scale-110 active:scale-90 transition-transform focus:outline-none"
-                      >
-                        <img src={frame26} alt="Waze" className="w-[26px] h-[26px] object-contain" />
-                      </button>
+                      <div className="flex items-center gap-0.5 flex-shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenWaze(e, orden)}
+                          title="Abrir ruta en Waze"
+                          aria-label="Abrir ruta en Waze"
+                          className="flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:scale-110 active:scale-90 transition-transform focus:outline-none"
+                        >
+                          <img src={frame26} alt="Waze" className="w-[26px] h-[26px] object-contain" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => handleOpenGoogleMaps(e, orden)}
+                          title="Abrir ruta en Google Maps"
+                          aria-label="Abrir ruta en Google Maps"
+                          className="flex-shrink-0 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full hover:scale-110 active:scale-90 transition-transform focus:outline-none"
+                        >
+                          <img src={googleMapsSvg} alt="Google Maps" className="w-[26px] h-[26px] object-contain" />
+                        </button>
+                      </div>
                     </div>
 
                     {/* Fecha y Cliente */}

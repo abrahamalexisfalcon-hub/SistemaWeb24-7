@@ -5,6 +5,7 @@ import { useOrdenes } from '../../context/OrdenesContext';
 import { tecnicoApi } from '../../api';
 import { TecnicoLayout, OrderStepper } from '../../components/tecnico';
 import wazeColorSvg from '../../assets/thesvg-color_waze.svg';
+import googleMapsSvg from '../../assets/google-maps.svg';
 import type { OrdenResumenTecnico } from '../../types';
 import { ChevronLeft, MapPin, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -110,8 +111,20 @@ export const OrdenDetalle: React.FC = () => {
 
   const handleOpenWaze = () => {
     if (!orden) return;
-    const destino = encodeURIComponent(`${orden.direccion}, ${orden.distrito}, Lima`);
-    window.open(`https://www.waze.com/ul?q=${destino}&navigate=yes`, '_blank');
+    const direccionCompleta = [orden.direccion, orden.distrito, 'Lima']
+      .filter(Boolean)
+      .join(', ');
+    const destino = encodeURIComponent(direccionCompleta);
+    window.open(`https://www.waze.com/ul?q=${destino}&navigate=yes`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleOpenGoogleMaps = () => {
+    if (!orden) return;
+    const direccionCompleta = [orden.direccion, orden.distrito, 'Lima']
+      .filter(Boolean)
+      .join(', ');
+    const destino = encodeURIComponent(direccionCompleta);
+    window.open(`https://www.google.com/maps/dir/?api=1&destination=${destino}`, '_blank', 'noopener,noreferrer');
   };
 
   if (loading) {
@@ -195,15 +208,25 @@ export const OrdenDetalle: React.FC = () => {
             </div>
           </div>
 
-          {/* Botón Waze */}
-          <div className="pt-1">
+          {/* Botones de Navegación: Waze y Google Maps */}
+          <div className="pt-1 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={handleOpenWaze}
-              className="w-full min-h-[48px] py-3 px-4 border border-sky-200 text-[#0ea5e9] bg-sky-50/50 hover:bg-sky-100/60 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.99] focus:outline-none"
+              aria-label="Abrir ruta en Waze"
+              className="w-full min-w-0 min-h-[48px] py-3 px-3 border border-sky-200 text-[#0ea5e9] bg-sky-50/50 hover:bg-sky-100/60 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] focus:outline-none cursor-pointer"
             >
-              <img src={wazeColorSvg} alt="Waze" className="w-[18px] h-[18px] object-contain" />
-              <span>Abrir ruta en Waze</span>
+              <img src={wazeColorSvg} alt="Waze" className="w-[18px] h-[18px] object-contain shrink-0" />
+              <span className="truncate">Waze</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenGoogleMaps}
+              aria-label="Abrir ruta en Google Maps"
+              className="w-full min-w-0 min-h-[48px] py-3 px-3 border border-emerald-200 text-emerald-700 bg-emerald-50/50 hover:bg-emerald-100/60 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] focus:outline-none cursor-pointer"
+            >
+              <img src={googleMapsSvg} alt="Google Maps" className="w-[22px] h-[22px] object-contain shrink-0" />
+              <span className="truncate">Google Maps</span>
             </button>
           </div>
         </div>

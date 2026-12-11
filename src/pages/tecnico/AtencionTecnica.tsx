@@ -6,7 +6,6 @@ import { TecnicoLayout, OrderStepper } from '../../components/tecnico';
 import type { OrdenResumenTecnico, MaterialCatalogo, MaterialConsumido } from '../../types';
 import {
   ChevronLeft,
-  ChevronDown,
   Plus,
   Trash2,
   Minus,
@@ -14,6 +13,8 @@ import {
   RefreshCw,
   AlertTriangle,
   Package,
+  Search,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatearHoraLocal } from '../../utils/dateFormatter';
@@ -32,24 +33,43 @@ interface BorradorAtencion {
   }>;
 }
 
-// Sanitiza una lista de materiales conservando únicamente ítems del catálogo del administrador y unificando duplicados
+// Sanitiza una lista de materiales conservando ítems del catálogo y personalizados válidos, unificando duplicados
 const sanitizarMateriales = (
   items: Array<{ materialId: number | null; descripcion: string; cantidad: number; esPersonalizado: boolean }>
 ) => {
   const resultado: Array<{ materialId: number | null; descripcion: string; cantidad: number; esPersonalizado: boolean }> = [];
 
   for (const item of items) {
-    if (item.esPersonalizado || item.materialId === null || item.materialId <= 0) {
+    const cantidad = Math.max(1, item.cantidad || 1);
+
+    if (item.esPersonalizado || item.materialId == null || item.materialId <= 0) {
+      const descLimpia = (item.descripcion || '').trim().slice(0, 200);
+      if (!descLimpia) continue;
+
+      const existing = resultado.find(
+        (r) => r.esPersonalizado && r.descripcion.toLowerCase() === descLimpia.toLowerCase()
+      );
+      if (existing) {
+        existing.cantidad += cantidad;
+      } else {
+        resultado.push({
+          materialId: null,
+          descripcion: descLimpia,
+          cantidad,
+          esPersonalizado: true,
+        });
+      }
       continue;
     }
-    const existing = resultado.find((r) => r.materialId === item.materialId);
+
+    const existing = resultado.find((r) => !r.esPersonalizado && r.materialId === item.materialId);
     if (existing) {
-      existing.cantidad += Math.max(1, item.cantidad || 1);
+      existing.cantidad += cantidad;
     } else {
       resultado.push({
         materialId: item.materialId,
         descripcion: '',
-        cantidad: Math.max(1, item.cantidad || 1),
+        cantidad,
         esPersonalizado: false,
       });
     }
@@ -246,13 +266,15 @@ export const AtencionTecnica: React.FC = () => {
     };
   }, [orden?.tipoServicio]);
 
-  // Limpiar cualquier material seleccionado cuyo ID ya no exista en el catálogo del administrador
+  const [busquedaMaterial, setBusquedaMaterial] = useState<string>('');
+
+  // Limpiar únicamente ítems de catálogo cuyo ID ya no exista; conservar siempre los personalizados
   useEffect(() => {
     if (cargandoCatalogo) return;
     const validIds = new Set(catalogo.map((c) => c.id));
     setMaterialesSeleccionados((prev) => {
       const filtrados = prev.filter(
-        (m) => !m.esPersonalizado && m.materialId !== null && validIds.has(m.materialId)
+        (m) => m.esPersonalizado || (m.materialId !== null && validIds.has(m.materialId))
       );
       return filtrados.length === prev.length ? prev : filtrados;
     });
@@ -263,7 +285,7 @@ export const AtencionTecnica: React.FC = () => {
     if (!catObj) return;
 
     setMaterialesSeleccionados((prev) => {
-      const idxExistente = prev.findIndex((m) => m.materialId === catId);
+      const idxExistente = prev.findIndex((m) => !m.esPersonalizado && m.materialId === catId);
       if (idxExistente !== -1) {
         return prev.map((m, idx) =>
           idx === idxExistente ? { ...m, cantidad: m.cantidad + 1 } : m
@@ -281,56 +303,79 @@ export const AtencionTecnica: React.FC = () => {
     });
   };
 
-  const handleAddMaterial = () => {
-    if (catalogo.length === 0) {
-      toast.info('El administrador aún no ha registrado materiales para esta especialidad.');
+  const handleAgregarPersonalizado = (texto?: string) => {
+    const descLimpia = (texto ?? busquedaMaterial).trim().slice(0, 200);
+    if (!descLimpia) return;
+
+    // Si coincide exactamente con un ítem del catálogo, sumarlo como catálogo
+    const coincidenciaCat = catalogo.find(
+      (c) =>
+        c.nombre.trim().toLowerCase() === descLimpia.toLowerCase() ||
+        c.nombre.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === descLimpia.toLowerCase()
+    );
+    if (coincidenciaCat) {
+      handleQuickAddCatalogo(coincidenciaCat.id);
+      setBusquedaMaterial('');
       return;
     }
 
-    const selectedCatIds = new Set(
-      materialesSeleccionados
-        .filter((m) => m.materialId !== null)
-        .map((m) => m.materialId)
-    );
-
-    const primerDisponible = catalogo.find((cat) => !selectedCatIds.has(cat.id));
-
-    if (primerDisponible) {
-      setMaterialesSeleccionados((prev) => [
+    setMaterialesSeleccionados((prev) => {
+      const idxExistente = prev.findIndex(
+        (m) => m.esPersonalizado && m.descripcion.trim().toLowerCase() === descLimpia.toLowerCase()
+      );
+      if (idxExistente !== -1) {
+        return prev.map((m, idx) =>
+          idx === idxExistente ? { ...m, cantidad: m.cantidad + 1 } : m
+        );
+      }
+      return [
         ...prev,
         {
-          materialId: primerDisponible.id,
-          descripcion: '',
+          materialId: null,
+          descripcion: descLimpia,
           cantidad: 1,
-          esPersonalizado: false,
+          esPersonalizado: true,
         },
-      ]);
-    } else {
-      toast.info('Ya agregaste todos los materiales disponibles del catálogo.');
-    }
+      ];
+    });
+    setBusquedaMaterial('');
   };
 
   const handleRemoveMaterial = (index: number) => {
-    setMaterialesSeleccionados(materialesSeleccionados.filter((_, i) => i !== index));
+    setMaterialesSeleccionados((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleCambiarCantidad = (index: number, nuevaCantidad: number) => {
-    const cantidadFinal = Math.max(1, nuevaCantidad);
-    const updated = [...materialesSeleccionados];
-    updated[index] = { ...updated[index], cantidad: cantidadFinal };
-    setMaterialesSeleccionados(updated);
+    if (nuevaCantidad <= 0) {
+      handleRemoveMaterial(index);
+      return;
+    }
+    setMaterialesSeleccionados((prev) =>
+      prev.map((m, i) => (i === index ? { ...m, cantidad: nuevaCantidad } : m))
+    );
   };
 
-  const handleUpdateMaterialId = (index: number, materialId: number) => {
-    const updated = [...materialesSeleccionados];
-    updated[index] = {
-      ...updated[index],
-      materialId,
-      esPersonalizado: false,
-      descripcion: '',
-    };
-    setMaterialesSeleccionados(updated);
-  };
+  const catalogoFiltrado = useMemo(() => {
+    const q = busquedaMaterial.trim().toLowerCase();
+    if (!q) return catalogo;
+    return catalogo.filter((c) => c.nombre.toLowerCase().includes(q));
+  }, [catalogo, busquedaMaterial]);
+
+  const textoNuevoMaterial = busquedaMaterial.trim().slice(0, 200);
+  const coincideExactoCatalogo = useMemo(() => {
+    const q = textoNuevoMaterial.toLowerCase();
+    if (!q) return false;
+    return catalogo.some(
+      (c) =>
+        c.nombre.trim().toLowerCase() === q ||
+        c.nombre.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === q
+    );
+  }, [catalogo, textoNuevoMaterial]);
+
+  const totalUnidadesMateriales = useMemo(
+    () => materialesSeleccionados.reduce((acc, m) => acc + (m.cantidad || 1), 0),
+    [materialesSeleccionados]
+  );
 
   // 4. Navegación a la siguiente pantalla (Firma y Validación)
   const handleContinuar = (e: React.FormEvent) => {
@@ -357,14 +402,20 @@ export const AtencionTecnica: React.FC = () => {
       setMaterialesSeleccionados(materialesLimpios);
     }
 
-    // Estructurar array de materiales del catálogo para Spring Boot
-    const listaMateriales: MaterialConsumido[] = materialesLimpios
-      .filter((m) => m.materialId !== null)
-      .map((m) => ({
-        materialId: m.materialId,
-        descripcion: null,
-        cantidad: m.cantidad,
-      }));
+    // Estructurar array de materiales (catálogo + personalizados) para Spring Boot
+    const listaMateriales: MaterialConsumido[] = materialesLimpios.map((m) =>
+      m.esPersonalizado
+        ? {
+            materialId: null,
+            descripcion: m.descripcion.trim(),
+            cantidad: m.cantidad,
+          }
+        : {
+            materialId: m.materialId,
+            descripcion: null,
+            cantidad: m.cantidad,
+          }
+    );
 
     // Navegar al paso 5: Validación y Cierre garantizando la transferencia de datos
     navigate(`/tecnico/ordenes/${id}/cierre`, {
@@ -525,210 +576,214 @@ export const AtencionTecnica: React.FC = () => {
               )}
             </div>
 
-            {/* MATERIALES EMPLEADOS (Solo Catálogo del Administrador) */}
+            {/* MATERIALES EMPLEADOS — Opción A: Buscador Único + Chips Rápidos */}
             <div className="space-y-3">
-              {/* Cabecera de sección */}
+              {/* Cabecera limpia con contador */}
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0ea5e9] shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0ea5e9] shrink-0">
                     <Package className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 leading-tight">
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 leading-tight">
                       MATERIALES EMPLEADOS
                     </label>
-                    <span className="block text-[10px] text-slate-400 font-medium">
-                      {materialesSeleccionados.length === 0
-                        ? 'Opcional — selecciona del catálogo si usaste materiales'
-                        : `${materialesSeleccionados.length} ${
-                            materialesSeleccionados.length === 1 ? 'material seleccionado' : 'materiales seleccionados'
-                          }`}
+                    <span className="block text-[11px] text-slate-400 font-medium truncate">
+                      Opcional — catálogo o material propio
                     </span>
                   </div>
                 </div>
 
-                {catalogo.length > materialesSeleccionados.length && (
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 ${
+                    materialesSeleccionados.length > 0
+                      ? 'bg-sky-100 text-[#0284c7]'
+                      : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {materialesSeleccionados.length === 0
+                    ? '0 ítems'
+                    : `${materialesSeleccionados.length} (${totalUnidadesMateriales} u.)`}
+                </span>
+              </div>
+
+              {/* Buscador único / entrada de material nuevo */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={busquedaMaterial}
+                  onChange={(e) => setBusquedaMaterial(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && textoNuevoMaterial) {
+                      e.preventDefault();
+                      handleAgregarPersonalizado();
+                    }
+                  }}
+                  placeholder="Buscar en catálogo o escribir nuevo material..."
+                  className="w-full min-h-[44px] bg-white border border-slate-300 focus:border-[#0ea5e9] focus:ring-2 focus:ring-[#0ea5e9]/15 rounded-2xl pl-10 pr-10 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                />
+                {busquedaMaterial && (
                   <button
                     type="button"
-                    onClick={handleAddMaterial}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0284c7] border border-sky-200/80 text-xs font-bold active:scale-95 transition-all shrink-0"
+                    onClick={() => setBusquedaMaterial('')}
+                    aria-label="Limpiar búsqueda"
+                    className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
                   >
-                    <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                    <span>Agregar</span>
+                    <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
-              {/* Chips rápidos del catálogo en 1 toque */}
-              {catalogo.length > 0 && (
-                <div className="p-2.5 rounded-2xl bg-slate-50/90 border border-slate-200/70 space-y-1.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 px-0.5">
-                    Catálogo disponible — toca para agregar o sumar (+1):
+              {/* Acción directa para agregar material nuevo si no existe exactamente en catálogo */}
+              {textoNuevoMaterial && !coincideExactoCatalogo && (
+                <button
+                  type="button"
+                  onClick={() => handleAgregarPersonalizado()}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl border-2 border-dashed border-[#0284c7] bg-sky-50/80 hover:bg-sky-100/80 text-[#0369a1] flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99]"
+                >
+                  <span className="text-xs font-bold min-w-0 truncate">
+                    + Agregar &ldquo;<span className="font-black">{textoNuevoMaterial}</span>&rdquo; como material nuevo
                   </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {catalogo.map((cat) => {
-                      const seleccionado = materialesSeleccionados.find(
-                        (m) => m.materialId === cat.id
-                      );
-                      const nombreCorto = cat.nombre.replace(/\s*\([^)]*\)\s*$/, '');
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          onClick={() => handleQuickAddCatalogo(cat.id)}
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all active:scale-95 ${
-                            seleccionado
-                              ? 'bg-[#0ea5e9] text-white shadow-xs shadow-sky-500/20'
-                              : 'bg-white text-slate-700 border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40'
-                          }`}
-                        >
-                          <Plus className="w-3 h-3 stroke-[2.5] shrink-0" />
-                          <span className="truncate max-w-[190px]">{nombreCorto}</span>
-                          {seleccionado && (
-                            <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-white/25 text-white text-[10px] font-extrabold">
-                              x{seleccionado.cantidad}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-[#0284c7] text-white text-[11px] font-extrabold shrink-0">
+                    Añadir
+                  </span>
+                </button>
               )}
 
-              {/* Lista de Tarjetas de Materiales Seleccionados */}
+              {/* Chips rápidos del catálogo */}
               {cargandoCatalogo ? (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/50 p-4 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-500" />
                   <span>Cargando catálogo de materiales...</span>
                 </div>
-              ) : catalogo.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-center">
-                  <p className="text-xs text-slate-500 font-medium">
-                    No hay materiales registrados en el catálogo para esta especialidad.
-                  </p>
-                </div>
-              ) : materialesSeleccionados.length > 0 ? (
-                <div className="space-y-2.5">
-                  {materialesSeleccionados.map((item, idx) => {
-                    // Filtrar opciones del catálogo excluyendo las ya seleccionadas en otras tarjetas
-                    const opcionesDisponibles = catalogo.filter((cat) => {
-                      if (item.materialId === cat.id) return true;
-                      return !materialesSeleccionados.some(
-                        (m, otherIdx) => otherIdx !== idx && m.materialId === cat.id
-                      );
-                    });
-
-                    // Extraer unidad de medida del nombre "Material (Unidad)"
-                    const catActual = catalogo.find((c) => c.id === item.materialId);
-                    const matchUnidad = catActual?.nombre.match(/\(([^)]+)\)\s*$/);
-                    const unidadTexto = matchUnidad ? matchUnidad[1] : 'Unidad';
-
-                    return (
-                      <div
-                        key={`${item.materialId ?? idx}-${idx}`}
-                        className="p-3.5 rounded-2xl border border-slate-200/90 bg-white space-y-2.5 transition-all shadow-2xs"
-                      >
-                        {/* Fila 1: Selector del Catálogo + Botón Eliminar */}
-                        <div className="flex items-center gap-2">
-                          <span className="inline-flex items-center justify-center px-2 h-7 rounded-lg bg-sky-50 text-[#0284c7] border border-sky-100 text-[11px] font-extrabold shrink-0">
-                            #{idx + 1}
-                          </span>
-
-                          <div className="relative flex-1 min-w-0">
-                            <select
-                              value={item.materialId ?? ''}
-                              onChange={(e) => handleUpdateMaterialId(idx, Number(e.target.value))}
-                              className="w-full min-h-[42px] appearance-none bg-slate-50/80 focus:bg-white border border-slate-200 rounded-xl pl-3 pr-8 py-2 text-sm font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0ea5e9]/20 focus:border-[#0ea5e9] transition-all"
-                            >
-                              {opcionesDisponibles.map((cat) => (
-                                <option key={cat.id} value={cat.id}>
-                                  {cat.nombre}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown className="w-4 h-4 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                          </div>
-
+              ) : catalogo.length > 0 ? (
+                <div className="space-y-1.5">
+                  <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                    Catálogo rápido (toca para +1):
+                  </span>
+                  {catalogoFiltrado.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {catalogoFiltrado.map((cat) => {
+                        const seleccionado = materialesSeleccionados.find(
+                          (m) => !m.esPersonalizado && m.materialId === cat.id
+                        );
+                        const nombreCorto = cat.nombre.replace(/\s*\([^)]*\)\s*$/, '');
+                        return (
                           <button
+                            key={cat.id}
                             type="button"
-                            onClick={() => handleRemoveMaterial(idx)}
-                            title="Quitar material"
-                            aria-label="Quitar material"
-                            className="w-9 h-9 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-500 hover:text-rose-600 flex items-center justify-center transition-colors active:scale-95 shrink-0"
+                            onClick={() => handleQuickAddCatalogo(cat.id)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+                              seleccionado
+                                ? 'bg-sky-50 border-sky-300 text-[#0369a1]'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50/40'
+                            }`}
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
+                            <span className="truncate max-w-[200px]">{nombreCorto}</span>
+                            {seleccionado && (
+                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#0284c7] text-white text-[10px] font-black inline-flex items-center justify-center">
+                                {seleccionado.cantidad}
+                              </span>
+                            )}
                           </button>
-                        </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 font-medium">
+                      No está en catálogo — puedes añadirlo arriba como material nuevo.
+                    </p>
+                  )}
+                </div>
+              ) : null}
 
-                        {/* Fila 2: Control de Cantidad Stepper Ergonómico */}
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs text-slate-500 font-semibold">
-                              Cantidad
-                            </span>
-                            <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-bold">
-                              {unidadTexto}
+              {/* Lista de materiales agregados al servicio */}
+              <div className="space-y-1.5">
+                <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Agregados al servicio:
+                </span>
+
+                {materialesSeleccionados.length > 0 ? (
+                  <div className="space-y-2">
+                    {materialesSeleccionados.map((item, idx) => {
+                      const catActual = !item.esPersonalizado
+                        ? catalogo.find((c) => c.id === item.materialId)
+                        : null;
+                      const nombreMostrar = item.esPersonalizado
+                        ? item.descripcion
+                        : catActual?.nombre || `Material #${item.materialId}`;
+
+                      return (
+                        <div
+                          key={
+                            item.esPersonalizado
+                              ? `custom-${item.descripcion.toLowerCase()}`
+                              : `cat-${item.materialId}`
+                          }
+                          className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs sm:text-sm font-bold text-slate-800 truncate">
+                              {nombreMostrar}
+                            </p>
+                            <span
+                              className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                item.esPersonalizado
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-sky-100 text-[#0369a1]'
+                              }`}
+                            >
+                              {item.esPersonalizado ? 'Personalizado' : 'Catálogo'}
                             </span>
                           </div>
 
-                          <div className="inline-flex items-center bg-slate-100/80 border border-slate-200/80 rounded-xl p-0.5">
+                          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shrink-0">
                             <button
                               type="button"
-                              disabled={item.cantidad <= 1}
                               onClick={() => handleCambiarCantidad(idx, item.cantidad - 1)}
-                              className="w-9 h-9 flex items-center justify-center rounded-lg bg-white text-slate-700 shadow-2xs hover:bg-slate-50 active:scale-90 disabled:opacity-35 disabled:shadow-none transition-all"
                               title="Disminuir cantidad"
                               aria-label="Disminuir cantidad"
+                              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-[#0284c7] text-slate-700 flex items-center justify-center active:scale-90 transition-all"
                             >
-                              <Minus className="w-4 h-4 stroke-[2.5]" />
+                              <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
                             </button>
-                            <span className="min-w-[42px] px-2 text-center font-extrabold text-slate-900 select-none text-sm">
+                            <span className="min-w-[26px] text-center text-xs sm:text-sm font-black text-slate-900 select-none">
                               {item.cantidad}
                             </span>
                             <button
                               type="button"
                               onClick={() => handleCambiarCantidad(idx, item.cantidad + 1)}
-                              className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#0ea5e9] text-white shadow-2xs hover:bg-[#0284c7] active:scale-90 transition-all"
                               title="Aumentar cantidad"
                               aria-label="Aumentar cantidad"
+                              className="w-8 h-8 rounded-lg bg-[#0ea5e9] hover:bg-[#0284c7] text-white flex items-center justify-center active:scale-90 transition-all"
                             >
-                              <Plus className="w-4 h-4 stroke-[2.5]" />
+                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveMaterial(idx)}
+                              title="Quitar material"
+                              aria-label="Quitar material"
+                              className="w-8 h-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center active:scale-90 transition-all"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Botón inferior para agregar otro material del catálogo si quedan disponibles */}
-                  {catalogo.length > materialesSeleccionados.length && (
-                    <button
-                      type="button"
-                      onClick={handleAddMaterial}
-                      className="w-full py-2.5 border border-dashed border-sky-300 hover:border-sky-500 rounded-xl flex items-center justify-center gap-1.5 text-[#0284c7] bg-sky-50/40 hover:bg-sky-50 text-xs font-bold transition-all active:scale-[0.99]"
-                    >
-                      <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>Agregar otro material del catálogo</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                /* Estado vacío limpio cuando hay catálogo disponible pero aún no se ha elegido ningún material */
-                <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-slate-50/50 p-4 text-center space-y-2.5">
-                  <p className="text-xs text-slate-500 font-medium">
-                    No se han seleccionado materiales para este servicio
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleAddMaterial}
-                    className="w-full py-3 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#0284c7] border border-sky-200 inline-flex items-center justify-center gap-1.5 text-xs font-bold transition-all active:scale-95"
-                  >
-                    <Plus className="w-4 h-4 stroke-[2.5]" />
-                    <span>Seleccionar Material del Catálogo</span>
-                  </button>
-                </div>
-              )}
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-3.5 px-3 text-center">
+                    <p className="text-xs text-slate-400 font-semibold">
+                      Aún no se registraron materiales para este servicio.
+                    </p>
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* SUGERENCIAS */}
