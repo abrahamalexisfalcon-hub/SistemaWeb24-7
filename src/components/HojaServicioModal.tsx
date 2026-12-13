@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { FileText, Download, X, Loader2 } from 'lucide-react';
-import { domToCanvas } from 'modern-screenshot';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 import { toast } from 'sonner';
 import logo247 from '../assets/Logo_negro.png';
 import { tecnicoApi } from '../api';
 import { useEspecialidades, useModalBackButton } from '../hooks';
 import type { OrdenDetalleAdmin, OrdenResumenTecnico, MaterialConsumido } from '../types';
 import { EvidenciasGaleria } from './EvidenciasGaleria';
+import {
+  descargarArchivoLocal,
+  esDispositivoIOS,
+  exportarPdfEnIOS,
+  generarPdfHojaServicio,
+} from '../utils/hojaServicioPdf';
 
 /* ─────────────── Props ─────────────── */
 export interface HojaServicioModalProps {
@@ -98,6 +101,7 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
   useModalBackButton(Boolean(orden), onClose);
   const [detalleExtra, setDetalleExtra] = useState<OrdenResumenTecnico | null>(null);
   const [compartiendoWa, setCompartiendoWa] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
   const { especialidades: espObjs } = useEspecialidades();
 
   const listaEspecialidades = useMemo(() => {
@@ -183,6 +187,12 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
     rawNumeroOt && String(rawNumeroOt).trim()
       ? String(rawNumeroOt).trim()
       : '-';
+
+  const rawNumeroCaso = orden?.numeroCaso ?? detalleExtra?.numeroCaso;
+  const numeroCaso =
+    rawNumeroCaso && String(rawNumeroCaso).trim()
+      ? String(rawNumeroCaso).trim()
+      : '';
 
   const tecnicoNombre =
     orden?.tecnicoNombre ||
@@ -274,168 +284,27 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
   const colDer = materiales.slice(mitad);
   const filasMat = Math.max(colIzq.length, colDer.length, 1);
 
-  const generarArchivoHojaServicio = async (codigoSinHash: string): Promise<File | null> => {
-    const elemento = document.getElementById('hoja-servicio-print');
-    if (!elemento) return null;
-
-    const codigoSanitizado = codigoSinHash.replace(/[^a-zA-Z0-9_-]/g, '_');
-
-    // Clonar en un contenedor auxiliar fijo de 794px (formato oficial A4) para que móvil y escritorio generen el mismo PDF
-    const clon = elemento.cloneNode(true) as HTMLElement;
-    clon.removeAttribute('id');
-
-    const wrapper = document.createElement('div');
-    wrapper.style.position = 'fixed';
-    wrapper.style.left = '-10000px';
-    wrapper.style.top = '0';
-    wrapper.style.width = '794px';
-    wrapper.style.backgroundColor = '#ffffff';
-    wrapper.style.zIndex = '-1';
-    wrapper.style.pointerEvents = 'none';
-
-    clon.style.width = '794px';
-    clon.style.maxWidth = '794px';
-    clon.style.minWidth = '794px';
-    clon.style.boxSizing = 'border-box';
-    clon.style.backgroundColor = '#ffffff';
-    clon.style.padding = '20px 28px';
-    clon.style.fontSize = '10px';
-    clon.style.lineHeight = '1.45';
-    clon.style.overflow = 'visible';
-
-    clon.querySelectorAll<HTMLElement>('[data-pdf-header="desktop"]').forEach((el) => {
-      el.style.setProperty('display', 'flex', 'important');
-    });
-    clon.querySelectorAll<HTMLElement>('[data-pdf-header="mobile"]').forEach((el) => {
-      el.style.setProperty('display', 'none', 'important');
-    });
-    clon.querySelectorAll<HTMLElement>('[data-pdf-row="nowrap"]').forEach((el) => {
-      el.style.setProperty('flex-wrap', 'nowrap', 'important');
-    });
-
-    wrapper.appendChild(clon);
-    document.body.appendChild(wrapper);
-
-    try {
-      // Esperar carga y decodificación de todas las imágenes del clon con límite de seguridad
-      const imagenes = Array.from(clon.querySelectorAll('img'));
-      if (imagenes.length > 0) {
-        const esperarImagen = (img: HTMLImageElement) =>
-          new Promise<void>((resolve) => {
-            if (!img.getAttribute('src')) {
-              resolve();
-              return;
-            }
-
-            const finalizar = () => {
-              if (typeof img.decode === 'function') {
-                img.decode().catch(() => undefined).finally(resolve);
-              } else {
-                resolve();
-              }
-            };
-
-            if (img.complete) {
-              if (img.naturalWidth > 0) {
-                finalizar();
-              } else {
-                resolve();
-              }
-              return;
-            }
-
-            const onLoad = () => {
-              img.removeEventListener('error', onError);
-              finalizar();
-            };
-            const onError = () => {
-              img.removeEventListener('load', onLoad);
-              resolve();
-            };
-
-            img.addEventListener('load', onLoad, { once: true });
-            img.addEventListener('error', onError, { once: true });
-          });
-
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([
-          Promise.all(imagenes.map(esperarImagen)),
-          new Promise<void>((resolve) => {
-            timeoutId = setTimeout(resolve, 2000);
-          }),
-        ]);
-        if (timeoutId !== undefined) {
-          clearTimeout(timeoutId);
-        }
-      }
-
-      // Permitir recálculo completo del layout a 794px antes de capturar
-      await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolve());
-        });
-      });
-
-      let canvas: HTMLCanvasElement;
-      try {
-        // Renderizado nativo con modern-screenshot: conserva al 100% los íconos SVG, checks, subrayados y fuentes de la web
-        canvas = await domToCanvas(clon, {
-          scale: 2.5,
-          width: 794,
-          backgroundColor: '#ffffff',
-        });
-      } catch {
-        canvas = await html2canvas(clon, {
-          scale: 2,
-          width: 794,
-          windowWidth: 794,
-          useCORS: true,
-          allowTaint: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-        });
-      }
-
-      const imgData = canvas.toDataURL('image/png');
-      const pdf = new jsPDF('p', 'mm', 'a4');
-
-      // Dimensiones exactas de A4 vertical en mm (210 x 297)
-      const pageWidth = 210;
-      const pageHeight = 297;
-      const margin = 8;
-      const maxWidth = pageWidth - margin * 2;
-      const maxHeight = pageHeight - margin * 2;
-
-      // Escalar proporcionalmente para encajar estrictamente en 1 sola página A4 (297mm)
-      const ratio = Math.min(maxWidth / canvas.width, maxHeight / canvas.height);
-      const imgWidth = canvas.width * ratio;
-      const imgHeight = canvas.height * ratio;
-
-      const xOffset = (pageWidth - imgWidth) / 2;
-      const yOffset = margin;
-
-      // Renderizar en la primera y única página (sin llamar a pdf.addPage())
-      pdf.addImage(imgData, 'PNG', xOffset, yOffset, imgWidth, imgHeight, undefined, 'FAST');
-
-      const pdfBlob = pdf.output('blob');
-      const nombrePdf = `Hoja_Servicio_${codigoSanitizado}.pdf`;
-      return new File([pdfBlob], nombrePdf, { type: 'application/pdf' });
-    } catch {
-      return null;
-    } finally {
-      wrapper.remove();
+  const handleDescargarImprimir = async () => {
+    if (!esDispositivoIOS()) {
+      window.print();
+      return;
     }
-  };
-
-  const descargarArchivoLocal = (archivo: File) => {
-    const blobUrl = URL.createObjectURL(archivo);
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = archivo.name;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    if (descargandoPdf) return;
+    setDescargandoPdf(true);
+    try {
+      const codigoSinHash = codigoLimpio.replace(/^#+/, '');
+      const archivoPdf = await generarPdfHojaServicio(codigoSinHash);
+      if (!archivoPdf) {
+        toast.error('No se pudo generar el PDF de la Hoja de Servicio');
+        return;
+      }
+      await exportarPdfEnIOS(
+        archivoPdf,
+        `Hoja de Servicio ${codigoLimpio} - 24/7 Asistencias Generales`
+      );
+    } finally {
+      setDescargandoPdf(false);
+    }
   };
 
   const handleCompartirWhatsApp = async () => {
@@ -493,7 +362,7 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
       };
 
       // 1. Generar el archivo físico (PDF) en memoria
-      const archivoPdf = await generarArchivoHojaServicio(codigoSinHash);
+      const archivoPdf = await generarPdfHojaServicio(codigoSinHash);
 
       // 2. En dispositivos móviles que soportan Web Share API con archivos (`navigator.canShare({ files })`)
       const esDispositivoMovil = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
@@ -733,7 +602,7 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
               data-pdf-row="nowrap"
               className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-start justify-between gap-x-4 gap-y-1.5 text-[10px] text-gray-900"
             >
-              <div className="min-w-[200px] flex-1 space-y-1">
+              <div className="min-w-0 sm:min-w-[200px] flex-1 space-y-1">
                 <div>
                   <span className="font-bold">APELLIDOS Y NOMBRES: </span>
                   <span className="border-b border-gray-300 pb-0.5">{nombreAfiliado}</span>
@@ -750,7 +619,7 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
                 </div>
               </div>
 
-              <div className="shrink-0 space-y-1">
+              <div className="min-w-0 max-w-full sm:shrink-0 print:shrink-0 space-y-1">
                 <div className="whitespace-nowrap">
                   <span className="font-bold">FECHA: </span>
                   <span className="border-b border-gray-300 pb-0.5">{fechaMostrar}</span>
@@ -759,8 +628,9 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
                   <span className="font-bold">D.N.I. N°: </span>
                   <span className="border-b border-gray-300 pb-0.5">{dniAfiliado || '—'}</span>
                 </div>
-                <div className="whitespace-nowrap font-bold pt-0.5">
-                  ASISTENCIA
+                <div className="sm:whitespace-nowrap print:whitespace-nowrap break-words">
+                  <span className="font-bold">ASISTENCIA: </span>
+                  <span className="border-b border-gray-300 pb-0.5">{numeroCaso || '—'}</span>
                 </div>
                 <div className="whitespace-nowrap">
                   <span className="font-bold">OT: </span>
@@ -985,11 +855,16 @@ export const HojaServicioModal: React.FC<HojaServicioModalProps> = ({ orden, onC
           {/* Botón 2 en móvil: Descargar / Imprimir | Botón 1 en desktop */}
           <button
             type="button"
-            onClick={() => window.print()}
-            className="order-2 sm:order-1 w-full sm:w-auto sm:flex-1 min-h-[44px] sm:min-h-0 py-2.5 px-3 bg-[#0ea5e9] hover:bg-[#0284c7] active:scale-[0.98] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 transition-all cursor-pointer whitespace-nowrap"
+            onClick={handleDescargarImprimir}
+            disabled={descargandoPdf}
+            className="order-2 sm:order-1 w-full sm:w-auto sm:flex-1 min-h-[44px] sm:min-h-0 py-2.5 px-3 bg-[#0ea5e9] hover:bg-[#0284c7] disabled:opacity-70 active:scale-[0.98] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 transition-all cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
-            <span className="whitespace-nowrap">Descargar / Imprimir</span>
+            {descargandoPdf ? (
+              <Loader2 className="w-4 h-4 sm:w-3.5 sm:h-3.5 animate-spin shrink-0" />
+            ) : (
+              <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 shrink-0" />
+            )}
+            <span className="whitespace-nowrap">{descargandoPdf ? 'Generando PDF...' : 'Descargar / Imprimir'}</span>
           </button>
 
           {/* Botón 3: Cerrar */}

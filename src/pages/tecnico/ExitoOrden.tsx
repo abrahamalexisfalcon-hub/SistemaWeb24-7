@@ -5,11 +5,17 @@ import { tecnicoApi } from '../../api';
 import { useEspecialidades, useModalBackButton } from '../../hooks';
 import { TecnicoLayout, OrderStepper } from '../../components/tecnico';
 import type { OrdenResumenTecnico, MaterialConsumido } from '../../types';
-import { ChevronLeft, Check, Star, FileText, Download } from 'lucide-react';
+import { ChevronLeft, Check, Star, FileText, Download, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 import logo247 from '../../assets/Logo_negro.png';
 import { EvidenciasGaleria } from '../../components/EvidenciasGaleria';
 import { calcularDuracionServicio } from '../../utils/dateFormatter';
 import { getStoredUser } from '../../utils/authStorage';
+import {
+  esDispositivoIOS,
+  exportarPdfEnIOS,
+  generarPdfHojaServicio,
+} from '../../utils/hojaServicioPdf';
 
 /* ─────────────── Tipos del state recibido desde ValidacionCierre ─────────────── */
 interface HojaServicioData {
@@ -111,6 +117,7 @@ export const ExitoOrden: React.FC = () => {
 
   const [modalPdfOpen, setModalPdfOpen] = useState(false);
   const [ordenDetalle, setOrdenDetalle] = useState<OrdenResumenTecnico | null>(null);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
 
   useModalBackButton(modalPdfOpen, () => setModalPdfOpen(false));
 
@@ -163,6 +170,11 @@ export const ExitoOrden: React.FC = () => {
       ? String(rawNombreCuenta).trim()
       : 'Particular';
   const numeroOt = orden?.numeroOt?.trim() || '-';
+  const rawNumeroCaso = ordenDetalle?.numeroCaso ?? ordenFromState?.numeroCaso;
+  const numeroCaso =
+    rawNumeroCaso && String(rawNumeroCaso).trim()
+      ? String(rawNumeroCaso).trim()
+      : '';
   const tecnicoNombre = orden?.tecnicoNombre || 'Técnico 24/7';
   const tipoServicio = orden?.tipoServicio || '';
 
@@ -173,6 +185,29 @@ export const ExitoOrden: React.FC = () => {
 
   const evaluacion = hojaServicio?.evaluacionAveria || orden?.evaluacionAveria || '';
   const detalleSolucion = hojaServicio?.detalleSolucion || orden?.detalleSolucion || '';
+
+  const handleDescargarImprimir = async () => {
+    if (!esDispositivoIOS()) {
+      window.print();
+      return;
+    }
+    if (descargandoPdf) return;
+    setDescargandoPdf(true);
+    try {
+      const codigoSinHash = codigoLimpio.replace(/^#+/, '');
+      const archivoPdf = await generarPdfHojaServicio(codigoSinHash);
+      if (!archivoPdf) {
+        toast.error('No se pudo generar el PDF de la Hoja de Servicio');
+        return;
+      }
+      await exportarPdfEnIOS(
+        archivoPdf,
+        `Hoja de Servicio ${codigoLimpio} - 24/7 Asistencias Generales`
+      );
+    } finally {
+      setDescargandoPdf(false);
+    }
+  };
   const sugerencias = hojaServicio?.sugerencias || orden?.sugerencias || '';
 
   const firmaClienteUrl =
@@ -391,7 +426,7 @@ export const ExitoOrden: React.FC = () => {
             <div id="hoja-servicio-print" className="px-5 py-4 text-[10px] leading-[1.45] text-gray-900 space-y-2.5 overflow-hidden print:px-6 print:py-3 print:text-[9.5px] print:max-h-[278mm] print:overflow-hidden">
 
               {/* ===== CABECERA ESCRITORIO / IMPRESIÓN (Intacta) ===== */}
-              <div className="hidden sm:flex print:flex items-center justify-between w-full pb-3 border-b-2 border-sky-600 mb-4">
+              <div data-pdf-header="desktop" className="hidden sm:flex print:flex items-center justify-between w-full pb-3 border-b-2 border-sky-600 mb-4">
                 {/* Logo institucional (15% de ancho, alineado a la izquierda) */}
                 <div className="w-[15%] flex items-center justify-start">
                   <img src={logo247} alt="24/7 Asistencias" className="h-[100px] w-auto object-contain" />
@@ -445,7 +480,7 @@ export const ExitoOrden: React.FC = () => {
               </div>
 
               {/* ===== CABECERA MÓVIL (2 niveles apilados, oculta en escritorio e impresión) ===== */}
-              <div className="flex sm:hidden print:hidden flex-col w-full pb-3 border-b-2 border-sky-600 mb-3 gap-2.5">
+              <div data-pdf-header="mobile" className="flex sm:hidden print:hidden flex-col w-full pb-3 border-b-2 border-sky-600 mb-3 gap-2.5">
                 {/* Nivel 1 (Fila superior): Logo a la izquierda + Título a su costado */}
                 <div className="flex items-center justify-between gap-3 w-full">
                   <img
@@ -500,8 +535,8 @@ export const ExitoOrden: React.FC = () => {
                 <h3 className="font-bold text-gray-900 underline text-xs tracking-wider mb-1.5 uppercase">
                   DATOS DEL AFILIADO:
                 </h3>
-                <div className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-start justify-between gap-x-4 gap-y-1.5 text-[10px] text-gray-900">
-                  <div className="min-w-[200px] flex-1 space-y-1">
+                <div data-pdf-row="nowrap" className="flex flex-wrap sm:flex-nowrap print:flex-nowrap items-start justify-between gap-x-4 gap-y-1.5 text-[10px] text-gray-900">
+                  <div className="min-w-0 sm:min-w-[200px] flex-1 space-y-1">
                     <div>
                       <span className="font-bold">APELLIDOS Y NOMBRES: </span>
                       <span className="border-b border-gray-300 pb-0.5">{nombreAfiliado}</span>
@@ -516,7 +551,7 @@ export const ExitoOrden: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="shrink-0 space-y-1">
+                  <div className="min-w-0 max-w-full sm:shrink-0 print:shrink-0 space-y-1">
                     <div className="whitespace-nowrap">
                       <span className="font-bold">FECHA: </span>
                       <span className="border-b border-gray-300 pb-0.5">{formatFechaHoy()}</span>
@@ -525,8 +560,9 @@ export const ExitoOrden: React.FC = () => {
                       <span className="font-bold">D.N.I. N°: </span>
                       <span className="border-b border-gray-300 pb-0.5">{dniAfiliado || '—'}</span>
                     </div>
-                    <div className="whitespace-nowrap font-bold pt-0.5">
-                      ASISTENCIA
+                    <div className="sm:whitespace-nowrap print:whitespace-nowrap break-words">
+                      <span className="font-bold">ASISTENCIA: </span>
+                      <span className="border-b border-gray-300 pb-0.5">{numeroCaso || '—'}</span>
                     </div>
                     <div className="whitespace-nowrap">
                       <span className="font-bold">OT: </span>
@@ -699,10 +735,17 @@ export const ExitoOrden: React.FC = () => {
             {/* Botones de acción (ocultos en impresión) */}
             <div className="flex gap-2 px-4 pb-4 pt-2 print:hidden sticky bottom-0 bg-white rounded-b-2xl border-t border-slate-100">
               <button
-                onClick={() => window.print()}
-                className="flex-1 py-2.5 bg-[#0ea5e9] text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20"
+                type="button"
+                onClick={handleDescargarImprimir}
+                disabled={descargandoPdf}
+                className="flex-1 py-2.5 bg-[#0ea5e9] hover:bg-[#0284c7] disabled:opacity-70 text-white rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-sky-500/20 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" /> Descargar / Imprimir
+                {descargandoPdf ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                {descargandoPdf ? 'Generando PDF...' : 'Descargar / Imprimir'}
               </button>
               <button
                 onClick={() => setModalPdfOpen(false)}
