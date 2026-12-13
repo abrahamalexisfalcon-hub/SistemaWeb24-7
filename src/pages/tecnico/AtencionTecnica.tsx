@@ -15,6 +15,8 @@ import {
   Package,
   Search,
   X,
+  Pencil,
+  Check,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { formatearHoraLocal } from '../../utils/dateFormatter';
@@ -43,7 +45,7 @@ const sanitizarMateriales = (
     const cantidad = Math.max(1, item.cantidad || 1);
 
     if (item.esPersonalizado || item.materialId == null || item.materialId <= 0) {
-      const descLimpia = (item.descripcion || '').trim().slice(0, 200);
+      const descLimpia = (item.descripcion || '').trim().slice(0, 150);
       if (!descLimpia) continue;
 
       const existing = resultado.find(
@@ -267,6 +269,8 @@ export const AtencionTecnica: React.FC = () => {
   }, [orden?.tipoServicio]);
 
   const [busquedaMaterial, setBusquedaMaterial] = useState<string>('');
+  const [editandoIdx, setEditandoIdx] = useState<number | null>(null);
+  const [textoEdicion, setTextoEdicion] = useState<string>('');
 
   // Limpiar únicamente ítems de catálogo cuyo ID ya no exista; conservar siempre los personalizados
   useEffect(() => {
@@ -304,7 +308,7 @@ export const AtencionTecnica: React.FC = () => {
   };
 
   const handleAgregarPersonalizado = (texto?: string) => {
-    const descLimpia = (texto ?? busquedaMaterial).trim().slice(0, 200);
+    const descLimpia = (texto ?? busquedaMaterial).trim().slice(0, 150);
     if (!descLimpia) return;
 
     // Si coincide exactamente con un ítem del catálogo, sumarlo como catálogo
@@ -341,8 +345,62 @@ export const AtencionTecnica: React.FC = () => {
     setBusquedaMaterial('');
   };
 
+  const handleIniciarEdicion = (index: number) => {
+    const item = materialesSeleccionados[index];
+    if (!item || !item.esPersonalizado) return;
+    setEditandoIdx(index);
+    setTextoEdicion(item.descripcion);
+  };
+
+  const handleCancelarEdicion = () => {
+    setEditandoIdx(null);
+    setTextoEdicion('');
+  };
+
+  const handleGuardarEdicion = (index: number) => {
+    const descLimpia = textoEdicion.trim().slice(0, 150);
+    if (!descLimpia) {
+      handleCancelarEdicion();
+      return;
+    }
+
+    const coincidenciaCat = catalogo.find(
+      (c) =>
+        c.nombre.trim().toLowerCase() === descLimpia.toLowerCase() ||
+        c.nombre.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase() === descLimpia.toLowerCase()
+    );
+
+    setMaterialesSeleccionados((prev) => {
+      const actualizados = prev.map((m, i) => {
+        if (i !== index) return m;
+        if (coincidenciaCat) {
+          return {
+            materialId: coincidenciaCat.id,
+            descripcion: '',
+            cantidad: m.cantidad,
+            esPersonalizado: false,
+          };
+        }
+        return {
+          ...m,
+          materialId: null,
+          descripcion: descLimpia,
+          esPersonalizado: true,
+        };
+      });
+      return sanitizarMateriales(actualizados);
+    });
+
+    setEditandoIdx(null);
+    setTextoEdicion('');
+  };
+
   const handleRemoveMaterial = (index: number) => {
     setMaterialesSeleccionados((prev) => prev.filter((_, i) => i !== index));
+    if (editandoIdx !== null) {
+      setEditandoIdx(null);
+      setTextoEdicion('');
+    }
   };
 
   const handleCambiarCantidad = (index: number, nuevaCantidad: number) => {
@@ -361,7 +419,7 @@ export const AtencionTecnica: React.FC = () => {
     return catalogo.filter((c) => c.nombre.toLowerCase().includes(q));
   }, [catalogo, busquedaMaterial]);
 
-  const textoNuevoMaterial = busquedaMaterial.trim().slice(0, 200);
+  const textoNuevoMaterial = busquedaMaterial.trim().slice(0, 150);
   const coincideExactoCatalogo = useMemo(() => {
     const q = textoNuevoMaterial.toLowerCase();
     if (!q) return false;
@@ -576,20 +634,20 @@ export const AtencionTecnica: React.FC = () => {
               )}
             </div>
 
-            {/* MATERIALES EMPLEADOS — Opción A: Buscador Único + Chips Rápidos */}
-            <div className="space-y-3">
-              {/* Cabecera limpia con contador */}
+            {/* MATERIALES EMPLEADOS — Propuesta 1: Bento Limpio + Acción Integrada + Edición Inline */}
+            <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-3.5 space-y-3">
+              {/* Cabecera limpia con contador natural */}
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#0ea5e9] shrink-0">
+                  <div className="w-8 h-8 rounded-xl bg-sky-100/80 border border-sky-200/60 flex items-center justify-center text-[#0284c7] shrink-0">
                     <Package className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-700 leading-tight">
+                    <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-800 leading-tight">
                       MATERIALES EMPLEADOS
                     </label>
-                    <span className="block text-[11px] text-slate-400 font-medium truncate">
-                      Opcional — catálogo o material propio
+                    <span className="block text-[11px] text-slate-500 font-medium truncate">
+                      Opcional · catálogo o nuevo
                     </span>
                   </div>
                 </div>
@@ -597,22 +655,30 @@ export const AtencionTecnica: React.FC = () => {
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold shrink-0 ${
                     materialesSeleccionados.length > 0
-                      ? 'bg-sky-100 text-[#0284c7]'
-                      : 'bg-slate-100 text-slate-500'
+                      ? 'bg-sky-100 text-[#0369a1]'
+                      : 'bg-slate-200/80 text-slate-500'
                   }`}
                 >
                   {materialesSeleccionados.length === 0
-                    ? '0 ítems'
-                    : `${materialesSeleccionados.length} (${totalUnidadesMateriales} u.)`}
+                    ? '0 materiales'
+                    : (() => {
+                        const base =
+                          materialesSeleccionados.length === 1
+                            ? '1 material'
+                            : `${materialesSeleccionados.length} materiales`;
+                        return totalUnidadesMateriales > materialesSeleccionados.length
+                          ? `${base} · ${totalUnidadesMateriales} u.`
+                          : base;
+                      })()}
                 </span>
               </div>
 
-              {/* Buscador único / entrada de material nuevo */}
+              {/* Buscador único / entrada de material nuevo (placeholder corto para iOS 16px) */}
               <div className="relative">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  maxLength={200}
+                  maxLength={150}
                   value={busquedaMaterial}
                   onChange={(e) => setBusquedaMaterial(e.target.value)}
                   onKeyDown={(e) => {
@@ -621,32 +687,37 @@ export const AtencionTecnica: React.FC = () => {
                       handleAgregarPersonalizado();
                     }
                   }}
-                  placeholder="Buscar en catálogo o escribir nuevo material..."
-                  className="w-full min-h-[44px] bg-white border border-slate-300 focus:border-[#0ea5e9] focus:ring-2 focus:ring-[#0ea5e9]/15 rounded-2xl pl-10 pr-10 py-2.5 text-sm font-semibold text-slate-800 placeholder-slate-400 focus:outline-none transition-all"
+                  placeholder="Buscar o escribir material..."
+                  className="w-full min-h-[44px] bg-white border border-slate-300 focus:border-[#0ea5e9] focus:ring-2 focus:ring-[#0ea5e9]/15 rounded-xl pl-10 pr-10 py-2 text-sm font-medium text-slate-900 placeholder-slate-400 focus:outline-none transition-all"
                 />
                 {busquedaMaterial && (
                   <button
                     type="button"
                     onClick={() => setBusquedaMaterial('')}
                     aria-label="Limpiar búsqueda"
-                    className="w-7 h-7 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
+                    className="w-7 h-7 rounded-full text-slate-500 bg-slate-100 hover:bg-slate-200 flex items-center justify-center absolute right-2 top-1/2 -translate-y-1/2 transition-colors"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
 
-              {/* Acción directa para agregar material nuevo si no existe exactamente en catálogo */}
+              {/* Banner esmeralda para añadir y guardar en catálogo */}
               {textoNuevoMaterial && !coincideExactoCatalogo && (
                 <button
                   type="button"
                   onClick={() => handleAgregarPersonalizado()}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-2xl border-2 border-dashed border-[#0284c7] bg-sky-50/80 hover:bg-sky-100/80 text-[#0369a1] flex items-center justify-between gap-2 text-left transition-all active:scale-[0.99]"
+                  className="w-full min-h-[46px] px-3 py-2.5 rounded-xl border-[1.5px] border-dashed border-emerald-500 bg-emerald-50/90 hover:bg-emerald-100/80 text-emerald-900 flex items-center justify-between gap-2.5 text-left transition-all active:scale-[0.99]"
                 >
-                  <span className="text-xs font-bold min-w-0 truncate">
-                    + Agregar &ldquo;<span className="font-black">{textoNuevoMaterial}</span>&rdquo; como material nuevo
-                  </span>
-                  <span className="px-2.5 py-1 rounded-lg bg-[#0284c7] text-white text-[11px] font-extrabold shrink-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold truncate">
+                      + &ldquo;{textoNuevoMaterial}&rdquo;
+                    </p>
+                    <p className="text-[10.5px] font-semibold text-emerald-700 truncate">
+                      Se guardará en el catálogo para futuras órdenes
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold shrink-0">
                     Añadir
                   </span>
                 </button>
@@ -654,14 +725,14 @@ export const AtencionTecnica: React.FC = () => {
 
               {/* Chips rápidos del catálogo */}
               {cargandoCatalogo ? (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
+                <div className="rounded-xl border border-slate-200 bg-white p-3 flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
                   <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-500" />
-                  <span>Cargando catálogo de materiales...</span>
+                  <span>Cargando catálogo...</span>
                 </div>
               ) : catalogo.length > 0 ? (
                 <div className="space-y-1.5">
                   <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                    Catálogo rápido (toca para +1):
+                    Catálogo rápido (toca para +1)
                   </span>
                   {catalogoFiltrado.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
@@ -675,16 +746,16 @@ export const AtencionTecnica: React.FC = () => {
                             key={cat.id}
                             type="button"
                             onClick={() => handleQuickAddCatalogo(cat.id)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+                            className={`inline-flex items-center gap-1.5 max-w-full px-3 py-1.5 rounded-xl text-xs font-bold border transition-all active:scale-95 ${
                               seleccionado
-                                ? 'bg-sky-50 border-sky-300 text-[#0369a1]'
-                                : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:bg-sky-50/40'
+                                ? 'bg-sky-100/80 border-sky-300 text-[#0369a1]'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-sky-300 hover:text-[#0284c7]'
                             }`}
                           >
                             <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
                             <span className="truncate max-w-[200px]">{nombreCorto}</span>
                             {seleccionado && (
-                              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#0284c7] text-white text-[10px] font-black inline-flex items-center justify-center">
+                              <span className="min-w-[18px] h-[18px] px-1.5 rounded-full bg-[#0284c7] text-white text-[10px] font-black inline-flex items-center justify-center">
                                 {seleccionado.cantidad}
                               </span>
                             )}
@@ -693,17 +764,17 @@ export const AtencionTecnica: React.FC = () => {
                       })}
                     </div>
                   ) : (
-                    <p className="text-xs text-slate-400 font-medium">
-                      No está en catálogo — puedes añadirlo arriba como material nuevo.
+                    <p className="text-[11.5px] text-slate-400 font-medium">
+                      No está en catálogo — añádelo arriba y quedará guardado.
                     </p>
                   )}
                 </div>
               ) : null}
 
               {/* Lista de materiales agregados al servicio */}
-              <div className="space-y-1.5">
+              <div className="border-t border-slate-200/80 pt-2.5 space-y-2">
                 <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                  Agregados al servicio:
+                  Agregados al servicio
                 </span>
 
                 {materialesSeleccionados.length > 0 ? (
@@ -715,79 +786,143 @@ export const AtencionTecnica: React.FC = () => {
                       const nombreMostrar = item.esPersonalizado
                         ? item.descripcion
                         : catActual?.nombre || `Material #${item.materialId}`;
+                      const estaEditando = editandoIdx === idx && item.esPersonalizado;
 
                       return (
                         <div
                           key={
                             item.esPersonalizado
-                              ? `custom-${item.descripcion.toLowerCase()}`
+                              ? `custom-${idx}-${item.descripcion.toLowerCase()}`
                               : `cat-${item.materialId}`
                           }
-                          className="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80"
+                          className="p-2.5 pl-3 rounded-xl bg-white border border-slate-200/90"
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs sm:text-sm font-bold text-slate-800 truncate">
-                              {nombreMostrar}
-                            </p>
-                            <span
-                              className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                item.esPersonalizado
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-sky-100 text-[#0369a1]'
-                              }`}
-                            >
-                              {item.esPersonalizado ? 'Personalizado' : 'Catálogo'}
-                            </span>
-                          </div>
+                          {estaEditando ? (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                maxLength={150}
+                                value={textoEdicion}
+                                onChange={(e) => setTextoEdicion(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleGuardarEdicion(idx);
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    handleCancelarEdicion();
+                                  }
+                                }}
+                                autoFocus
+                                aria-label="Editar nombre del material"
+                                className="flex-1 min-w-0 min-h-[38px] bg-slate-50 border border-sky-400 rounded-lg px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleGuardarEdicion(idx)}
+                                title="Guardar cambio"
+                                aria-label="Guardar cambio"
+                                className="w-8 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center shrink-0 active:scale-90 transition-all"
+                              >
+                                <Check className="w-4 h-4 stroke-[2.5]" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={handleCancelarEdicion}
+                                title="Cancelar edición"
+                                aria-label="Cancelar edición"
+                                className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 active:scale-90 transition-all"
+                              >
+                                <X className="w-4 h-4" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <p
+                                    onClick={
+                                      item.esPersonalizado
+                                        ? () => handleIniciarEdicion(idx)
+                                        : undefined
+                                    }
+                                    className={`text-xs sm:text-sm font-bold text-slate-900 truncate ${
+                                      item.esPersonalizado ? 'cursor-pointer hover:text-[#0284c7]' : ''
+                                    }`}
+                                  >
+                                    {nombreMostrar}
+                                  </p>
+                                  {item.esPersonalizado && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleIniciarEdicion(idx)}
+                                      title="Editar nombre"
+                                      aria-label="Editar nombre del material"
+                                      className="p-1 rounded-md text-slate-400 hover:text-[#0284c7] hover:bg-sky-50 transition-colors shrink-0"
+                                    >
+                                      <Pencil className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                                <span
+                                  className={`inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                                    item.esPersonalizado
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-slate-100 text-slate-500'
+                                  }`}
+                                >
+                                  {item.esPersonalizado ? 'Nuevo · al catálogo' : 'Catálogo'}
+                                </span>
+                              </div>
 
-                          <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleCambiarCantidad(idx, item.cantidad - 1)}
-                              title="Disminuir cantidad"
-                              aria-label="Disminuir cantidad"
-                              className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-sky-50 hover:text-[#0284c7] text-slate-700 flex items-center justify-center active:scale-90 transition-all"
-                            >
-                              <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
-                            </button>
-                            <span className="min-w-[26px] text-center text-xs sm:text-sm font-black text-slate-900 select-none">
-                              {item.cantidad}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => handleCambiarCantidad(idx, item.cantidad + 1)}
-                              title="Aumentar cantidad"
-                              aria-label="Aumentar cantidad"
-                              className="w-8 h-8 rounded-lg bg-[#0ea5e9] hover:bg-[#0284c7] text-white flex items-center justify-center active:scale-90 transition-all"
-                            >
-                              <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveMaterial(idx)}
-                              title="Quitar material"
-                              aria-label="Quitar material"
-                              className="w-8 h-8 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center active:scale-90 transition-all"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                              <div className="inline-flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCambiarCantidad(idx, item.cantidad - 1)}
+                                  title="Disminuir cantidad"
+                                  aria-label="Disminuir cantidad"
+                                  className="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:text-[#0284c7] text-slate-700 flex items-center justify-center active:scale-90 transition-all"
+                                >
+                                  <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                                <span className="min-w-[20px] text-center text-xs sm:text-sm font-black text-slate-900 select-none">
+                                  {item.cantidad}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleCambiarCantidad(idx, item.cantidad + 1)}
+                                  title="Aumentar cantidad"
+                                  aria-label="Aumentar cantidad"
+                                  className="w-7 h-7 rounded-lg bg-[#0ea5e9] hover:bg-[#0284c7] text-white flex items-center justify-center active:scale-90 transition-all"
+                                >
+                                  <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveMaterial(idx)}
+                                  title="Quitar material"
+                                  aria-label="Quitar material"
+                                  className="w-7 h-7 rounded-lg text-slate-400 hover:bg-rose-50 hover:text-rose-600 flex items-center justify-center active:scale-90 transition-all"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 py-3.5 px-3 text-center">
-                    <p className="text-xs text-slate-400 font-semibold">
-                      Aún no se registraron materiales para este servicio.
-                    </p>
-                  </div>
+                  <p className="text-[11.5px] text-slate-400 text-center py-2 font-medium">
+                    Sin materiales agregados todavía.
+                  </p>
                 )}
               </div>
             </div>
 
             {/* SUGERENCIAS */}
-            <div>
+            <div className="border-t border-slate-100 pt-4">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                 SUGERENCIAS
               </label>
