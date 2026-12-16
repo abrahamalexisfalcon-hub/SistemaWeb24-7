@@ -10,6 +10,7 @@ import type {
   CrearTecnicoRequest,
   ActualizarTecnicoRequest,
   CrearOrdenRequest,
+  ActualizarIdentificadoresRequest,
   ReaperturarOrdenRequest,
   CrearAfiliadoRequest,
   ActualizarAfiliadoRequest,
@@ -248,11 +249,6 @@ export function useAdminDashboard() {
       return;
     }
 
-    if (!otLimpio) {
-      setFormError('El Número de OT es obligatorio.');
-      return;
-    }
-
     if (!nuevaOrden.fechaPactada) {
       setFormError('La Fecha y Hora Pactada del servicio es obligatoria.');
       return;
@@ -284,7 +280,7 @@ export function useAdminDashboard() {
         tecnicoId: nuevaOrden.tecnicoId,
         cuentaId: nuevaOrden.cuentaId,
         numeroCaso: casoLimpio,
-        numeroOt: otLimpio,
+        ...(otLimpio ? { numeroOt: otLimpio } : {}),
         fechaPactada: fechaIsoPayload,
         ...(nuevaOrden.direccionId && nuevaOrden.direccionId > 0
           ? { direccionId: nuevaOrden.direccionId }
@@ -526,6 +522,41 @@ export function useAdminDashboard() {
           }
         : prev
     );
+  };
+
+  const handleActualizarIdentificadores = async (
+    ordenId: number,
+    data: ActualizarIdentificadoresRequest
+  ) => {
+    const casoLimpio = data.numeroCaso.trim();
+    const otLimpio = data.numeroOt?.trim() || undefined;
+    const actualizada = await adminApi.actualizarIdentificadores(ordenId, {
+      numeroCaso: casoLimpio,
+      numeroOt: otLimpio,
+    });
+    setOrdenes((prev) =>
+      prev.map((o) =>
+        o.id === ordenId
+          ? {
+              ...o,
+              ...actualizada,
+              numeroCaso: actualizada.numeroCaso ?? casoLimpio,
+              numeroOt: actualizada.numeroOt ?? undefined,
+            }
+          : o
+      )
+    );
+    setOrdenSeleccionada((prev) =>
+      prev && prev.id === ordenId
+        ? {
+            ...prev,
+            ...actualizada,
+            numeroCaso: actualizada.numeroCaso ?? casoLimpio,
+            numeroOt: actualizada.numeroOt ?? undefined,
+          }
+        : prev
+    );
+    return actualizada;
   };
 
   const handleAbrirReaperturarOrden = useCallback((orden: OrdenDetalleAdmin) => {
@@ -789,6 +820,7 @@ export function useAdminDashboard() {
     handleEliminarAfiliado,
     handleConfirmarAnulacion,
     handleActualizarObservacionCancelacion,
+    handleActualizarIdentificadores,
     handleAbrirReaperturarOrden,
     handleConfirmarReapertura,
     handleCrearTecnico,

@@ -264,13 +264,18 @@ export interface CrearOrdenRequest {
   tecnicoId: number;
   cuentaId: number;
   numeroCaso: string;
-  numeroOt: string;
+  numeroOt?: string;
   fechaPactada: string;
   direccionId?: number;
   direccionServicio?: string;
   distritoServicio?: string;
   referenciaServicio?: string;
   etiquetaDireccion?: string;
+}
+
+export interface ActualizarIdentificadoresRequest {
+  numeroCaso: string;
+  numeroOt?: string;
 }
 
 export interface Afiliado {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import type { OrdenDetalleAdmin } from '../../../types';
+import type { ActualizarIdentificadoresRequest, OrdenDetalleAdmin } from '../../../types';
 import { X, Phone, Clock, AlertCircle, FileText, Pencil, Check, RefreshCw, RotateCcw } from 'lucide-react';
 import { formatearFechaHora, getBadgeConfig } from '../utils';
 import { EvidenciasGaleria } from '../../../components';
@@ -14,6 +14,10 @@ interface OrdenDetalleModalProps {
   onAnularOrden: () => void;
   onReaperturarOrden?: (orden: OrdenDetalleAdmin) => void;
   onActualizarObservacion?: (ordenId: number, nuevaObservacion: string) => Promise<void>;
+  onActualizarIdentificadores?: (
+    ordenId: number,
+    data: ActualizarIdentificadoresRequest
+  ) => Promise<OrdenDetalleAdmin | void>;
   onEditarAfiliado?: (orden: OrdenDetalleAdmin) => void;
 }
 
@@ -24,18 +28,28 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
   onAnularOrden,
   onReaperturarOrden,
   onActualizarObservacion,
+  onActualizarIdentificadores,
   onEditarAfiliado,
 }) => {
   const [editandoObs, setEditandoObs] = useState(false);
   const [observacionTexto, setObservacionTexto] = useState('');
   const [guardandoObs, setGuardandoObs] = useState(false);
+  const [editandoIdentificadores, setEditandoIdentificadores] = useState(false);
+  const [casoTexto, setCasoTexto] = useState('');
+  const [otTexto, setOtTexto] = useState('');
+  const [guardandoIdentificadores, setGuardandoIdentificadores] = useState(false);
+  const [errorIdentificadores, setErrorIdentificadores] = useState<string | null>(null);
 
   useModalBackButton(Boolean(orden), onClose);
 
   useEffect(() => {
     setEditandoObs(false);
     setObservacionTexto(orden?.motivoCancelacion || '');
-  }, [orden?.id, orden?.motivoCancelacion]);
+    setEditandoIdentificadores(false);
+    setCasoTexto(orden?.numeroCaso || '');
+    setOtTexto(orden?.numeroOt || '');
+    setErrorIdentificadores(null);
+  }, [orden?.id, orden?.motivoCancelacion, orden?.numeroCaso, orden?.numeroOt]);
 
   if (!orden) return null;
 
@@ -144,28 +158,139 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
             <p className="font-bold text-slate-900 text-sm mt-0.5">{orden.tipoServicio}</p>
           </div>
 
-          {(cuentaNombre || orden.numeroCaso || orden.numeroOt) && (
-            <div className="grid grid-cols-3 gap-2 p-3 bg-slate-50 rounded-2xl border border-slate-100">
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">Cuenta</span>
-                <span className="text-xs font-bold text-emerald-700 truncate block">
-                  {cuentaNombre || 'General'}
-                </span>
+          <div className="p-3 bg-slate-50 rounded-2xl border border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="grid grid-cols-3 gap-2 flex-1 min-w-0">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Cuenta</span>
+                  <span className="text-xs font-bold text-emerald-700 truncate block">
+                    {cuentaNombre || 'General'}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">N° Caso (Asistencia)</span>
+                  <span className="text-xs font-bold text-slate-800 truncate block">
+                    {orden.numeroCaso || '-'}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">N° OT</span>
+                  <span className="text-xs font-bold text-blue-700 truncate block">
+                    {orden.numeroOt || '-'}
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">N° Caso</span>
-                <span className="text-xs font-bold text-slate-800 truncate block">
-                  {orden.numeroCaso || '-'}
-                </span>
-              </div>
-              <div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase block">N° OT</span>
-                <span className="text-xs font-bold text-blue-700 truncate block">
-                  {orden.numeroOt || '-'}
-                </span>
-              </div>
+              {onActualizarIdentificadores && !editandoIdentificadores && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCasoTexto(orden.numeroCaso || '');
+                    setOtTexto(orden.numeroOt || '');
+                    setErrorIdentificadores(null);
+                    setEditandoIdentificadores(true);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] font-bold transition-colors shrink-0 cursor-pointer"
+                  title="Editar Asistencia (N° Caso) y N° OT"
+                >
+                  <Pencil className="w-3 h-3" />
+                  Editar
+                </button>
+              )}
             </div>
-          )}
+
+            {editandoIdentificadores && (
+              <div className="pt-2.5 border-t border-slate-200/80 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                      N° Caso (Asistencia) <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={50}
+                      value={casoTexto}
+                      onChange={(e) => setCasoTexto(e.target.value)}
+                      placeholder="Ej. CAS-2026-001"
+                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase mb-1">
+                      N° OT <span className="text-slate-400 font-normal">(Opcional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={50}
+                      value={otTexto}
+                      onChange={(e) => setOtTexto(e.target.value)}
+                      placeholder="Ej. OT-001"
+                      className="w-full px-3 py-2 text-xs font-semibold bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500"
+                    />
+                  </div>
+                </div>
+
+                {errorIdentificadores && (
+                  <p className="text-[11px] font-semibold text-rose-600 flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    {errorIdentificadores}
+                  </p>
+                )}
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={guardandoIdentificadores}
+                    onClick={() => {
+                      setEditandoIdentificadores(false);
+                      setErrorIdentificadores(null);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 text-xs font-semibold cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardandoIdentificadores}
+                    onClick={async () => {
+                      const casoLimpio = casoTexto.trim();
+                      if (!casoLimpio) {
+                        setErrorIdentificadores('El Número de Caso (Asistencia) es obligatorio.');
+                        return;
+                      }
+                      setGuardandoIdentificadores(true);
+                      setErrorIdentificadores(null);
+                      try {
+                        await onActualizarIdentificadores?.(orden.id, {
+                          numeroCaso: casoLimpio,
+                          numeroOt: otTexto.trim() || undefined,
+                        });
+                        toast.success('Asistencia y OT actualizados correctamente');
+                        setEditandoIdentificadores(false);
+                      } catch (err: any) {
+                        const data = err?.response?.data;
+                        const msg =
+                          data?.message ||
+                          data?.mensaje ||
+                          data?.error ||
+                          'No se pudieron actualizar los identificadores.';
+                        setErrorIdentificadores(msg);
+                      } finally {
+                        setGuardandoIdentificadores(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0ea5e9] hover:bg-[#0284c7] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {guardandoIdentificadores ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                    {guardandoIdentificadores ? 'Guardando...' : 'Guardar'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div>
             <div className="flex items-center justify-between gap-2">

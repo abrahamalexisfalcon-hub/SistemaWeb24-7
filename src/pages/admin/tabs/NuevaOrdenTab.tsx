@@ -383,16 +383,14 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
     if (Number(nuevaOrden.cuentaId) > 0) count += 1;
     if ((nuevaOrden.tipoServicio || '').trim()) count += 1;
     if ((nuevaOrden.numeroCaso || '').trim()) count += 1;
-    if ((nuevaOrden.numeroOt || '').trim()) count += 1;
     return count;
   }, [
     nuevaOrden.cuentaId,
     nuevaOrden.tipoServicio,
     nuevaOrden.numeroCaso,
-    nuevaOrden.numeroOt,
   ]);
 
-  const seccion1Completa = seccion1CamposLlenos === 4;
+  const seccion1Completa = seccion1CamposLlenos === 3;
   const seccion3Completa = Boolean(afiliadoSeleccionado && tecnicoSeleccionado);
 
   const camposCompletos = useMemo(() => {
@@ -519,28 +517,28 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
         <div className="hidden lg:flex items-center gap-3 flex-shrink-0">
           <div
             className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl border text-xs font-bold shadow-sm transition-colors ${
-              camposCompletos === 6
+              camposCompletos === 5
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-white border-slate-200 text-slate-700'
             }`}
           >
-            {camposCompletos === 6 ? (
+            {camposCompletos === 5 ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
             ) : (
               <ClipboardList className="w-4 h-4 text-sky-600 flex-shrink-0" />
             )}
             <span>
-              {camposCompletos === 6
-                ? '6/6 campos listos para despacho'
-                : `${camposCompletos}/6 campos completos`}
+              {camposCompletos === 5
+                ? '5/5 campos listos para despacho'
+                : `${camposCompletos}/5 campos completos`}
             </span>
             <div className="flex items-center gap-1 pl-1">
-              {[1, 2, 3, 4, 5, 6].map((step) => (
+              {[1, 2, 3, 4, 5].map((step) => (
                 <span
                   key={step}
                   className={`w-1.5 h-1.5 rounded-full transition-colors ${
                     step <= camposCompletos
-                      ? camposCompletos === 6
+                      ? camposCompletos === 5
                         ? 'bg-emerald-500'
                         : 'bg-sky-500'
                       : 'bg-slate-200'
@@ -559,7 +557,7 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
             Gestión del Servicio
           </span>
           <span className="text-[11px] font-bold text-slate-500">
-            {camposCompletos}/6 listos
+            {camposCompletos}/5 listos
           </span>
         </div>
         <div className="grid grid-cols-4 gap-2">
@@ -632,7 +630,7 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
                   </span>
                 ) : (
                   <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 text-slate-500 text-[11px] font-bold flex-shrink-0">
-                    {seccion1CamposLlenos}/4 datos
+                    {seccion1CamposLlenos}/3 datos
                   </span>
                 )}
               </div>
@@ -771,15 +769,14 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
 
                 <div className="min-w-0">
                   <label className="block text-[11px] sm:text-xs font-bold text-slate-700 uppercase mb-1.5 truncate">
-                    Número de OT <span className="text-rose-500">*</span>
+                    Número de OT <span className="text-slate-400 font-semibold normal-case">(Opcional)</span>
                   </label>
                   <div className="relative">
                     <Hash className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
-                      required
                       maxLength={50}
-                      placeholder="Ej. OT-001"
+                      placeholder="Ej. OT-001 (opcional)"
                       value={nuevaOrden.numeroOt || ''}
                       onChange={(e) =>
                         onNuevaOrdenChange({ ...nuevaOrden, numeroOt: e.target.value })
@@ -1497,12 +1494,12 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
               <div className="flex items-center gap-2 min-w-0">
                 <div
                   className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${
-                    camposCompletos === 6
+                    camposCompletos === 5
                       ? 'bg-emerald-50 text-emerald-600'
                       : 'bg-sky-50 text-sky-600'
                   }`}
                 >
-                  {camposCompletos === 6 ? (
+                  {camposCompletos === 5 ? (
                     <CheckCircle2 className="w-4 h-4" />
                   ) : (
                     <ClipboardList className="w-4 h-4" />
@@ -1520,12 +1517,12 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
 
               <span
                 className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold border flex-shrink-0 ${
-                  camposCompletos === 6
+                  camposCompletos === 5
                     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                     : 'bg-sky-50 text-sky-700 border-sky-200'
                 }`}
               >
-                {camposCompletos}/6 listos
+                {camposCompletos}/5 listos
               </span>
             </div>
 
@@ -1533,9 +1530,9 @@ export const NuevaOrdenTab: React.FC<NuevaOrdenTabProps> = ({
             <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  camposCompletos === 6 ? 'bg-emerald-500' : 'bg-[#0284c7]'
+                  camposCompletos === 5 ? 'bg-emerald-500' : 'bg-[#0284c7]'
                 }`}
-                style={{ width: `${Math.round((camposCompletos / 6) * 100)}%` }}
+                style={{ width: `${Math.round((camposCompletos / 5) * 100)}%` }}
               />
             </div>
 
