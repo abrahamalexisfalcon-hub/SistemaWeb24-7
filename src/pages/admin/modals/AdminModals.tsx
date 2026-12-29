@@ -30,6 +30,7 @@ export const AdminModals: React.FC<AdminModalsProps> = ({ d, user, onLogout }) =
         onReaperturarOrden={d.handleAbrirReaperturarOrden}
         onActualizarObservacion={d.handleActualizarObservacionCancelacion}
         onActualizarIdentificadores={d.handleActualizarIdentificadores}
+        onActualizarSugerencias={d.handleActualizarSugerencias}
         onEditarAfiliado={d.handleEditarAfiliadoDeOrden}
       />
 

@@ -11,6 +11,7 @@ import type {
   ActualizarTecnicoRequest,
   CrearOrdenRequest,
   ActualizarIdentificadoresRequest,
+  ActualizarSugerenciasRequest,
   ReaperturarOrdenRequest,
   CrearAfiliadoRequest,
   ActualizarAfiliadoRequest,
@@ -559,6 +560,33 @@ export function useAdminDashboard() {
     return actualizada;
   };
 
+  const handleActualizarSugerencias = async (
+    ordenId: number,
+    data: ActualizarSugerenciasRequest
+  ) => {
+    const sugerenciasLimpias = (data.sugerencias || '').trim();
+    const actualizada = await adminApi.actualizarSugerencias(ordenId, {
+      sugerencias: sugerenciasLimpias,
+    });
+    const aplicarActualizacion = (o: OrdenDetalleAdmin): OrdenDetalleAdmin => ({
+      ...o,
+      ...actualizada,
+      hojaServicio: actualizada.hojaServicio
+        ? {
+            ...actualizada.hojaServicio,
+            sugerencias: actualizada.hojaServicio.sugerencias ?? sugerenciasLimpias,
+          }
+        : o.hojaServicio
+          ? { ...o.hojaServicio, sugerencias: sugerenciasLimpias }
+          : undefined,
+    });
+    setOrdenes((prev) => prev.map((o) => (o.id === ordenId ? aplicarActualizacion(o) : o)));
+    setOrdenSeleccionada((prev) =>
+      prev && prev.id === ordenId ? aplicarActualizacion(prev) : prev
+    );
+    return actualizada;
+  };
+
   const handleAbrirReaperturarOrden = useCallback((orden: OrdenDetalleAdmin) => {
     setErrorReapertura(null);
     setOrdenAReaperturar(orden);
@@ -821,6 +849,7 @@ export function useAdminDashboard() {
     handleConfirmarAnulacion,
     handleActualizarObservacionCancelacion,
     handleActualizarIdentificadores,
+    handleActualizarSugerencias,
     handleAbrirReaperturarOrden,
     handleConfirmarReapertura,
     handleCrearTecnico,

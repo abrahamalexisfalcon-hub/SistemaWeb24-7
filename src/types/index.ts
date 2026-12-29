@@ -278,6 +278,10 @@ export interface ActualizarIdentificadoresRequest {
   numeroOt?: string;
 }
 
+export interface ActualizarSugerenciasRequest {
+  sugerencias: string;
+}
+
 export interface Afiliado {
   id: number;
   nombreCompleto: string;

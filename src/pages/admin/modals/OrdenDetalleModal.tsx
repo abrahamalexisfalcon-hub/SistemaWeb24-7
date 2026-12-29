@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import type { ActualizarIdentificadoresRequest, OrdenDetalleAdmin } from '../../../types';
-import { X, Phone, Clock, AlertCircle, FileText, Pencil, Check, RefreshCw, RotateCcw } from 'lucide-react';
+import type {
+  ActualizarIdentificadoresRequest,
+  ActualizarSugerenciasRequest,
+  OrdenDetalleAdmin,
+} from '../../../types';
+import { X, Phone, Clock, AlertCircle, FileText, Pencil, Check, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { formatearFechaHora, getBadgeConfig } from '../utils';
 import { EvidenciasGaleria } from '../../../components';
 import { adminApi } from '../../../api';
@@ -18,6 +22,10 @@ interface OrdenDetalleModalProps {
     ordenId: number,
     data: ActualizarIdentificadoresRequest
   ) => Promise<OrdenDetalleAdmin | void>;
+  onActualizarSugerencias?: (
+    ordenId: number,
+    data: ActualizarSugerenciasRequest
+  ) => Promise<OrdenDetalleAdmin | void>;
   onEditarAfiliado?: (orden: OrdenDetalleAdmin) => void;
 }
 
@@ -29,6 +37,7 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
   onReaperturarOrden,
   onActualizarObservacion,
   onActualizarIdentificadores,
+  onActualizarSugerencias,
   onEditarAfiliado,
 }) => {
   const [editandoObs, setEditandoObs] = useState(false);
@@ -39,8 +48,13 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
   const [otTexto, setOtTexto] = useState('');
   const [guardandoIdentificadores, setGuardandoIdentificadores] = useState(false);
   const [errorIdentificadores, setErrorIdentificadores] = useState<string | null>(null);
+  const [editandoSugerencias, setEditandoSugerencias] = useState(false);
+  const [sugerenciasTexto, setSugerenciasTexto] = useState('');
+  const [guardandoSugerencias, setGuardandoSugerencias] = useState(false);
 
   useModalBackButton(Boolean(orden), onClose);
+
+  const sugerenciasActuales = orden?.hojaServicio?.sugerencias ?? '';
 
   useEffect(() => {
     setEditandoObs(false);
@@ -49,7 +63,15 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
     setCasoTexto(orden?.numeroCaso || '');
     setOtTexto(orden?.numeroOt || '');
     setErrorIdentificadores(null);
-  }, [orden?.id, orden?.motivoCancelacion, orden?.numeroCaso, orden?.numeroOt]);
+    setEditandoSugerencias(false);
+    setSugerenciasTexto(orden?.hojaServicio?.sugerencias ?? '');
+  }, [
+    orden?.id,
+    orden?.motivoCancelacion,
+    orden?.numeroCaso,
+    orden?.numeroOt,
+    orden?.hojaServicio?.sugerencias,
+  ]);
 
   if (!orden) return null;
 
@@ -461,6 +483,135 @@ export const OrdenDetalleModal: React.FC<OrdenDetalleModalProps> = ({
               <span>Reaperturar Servicio</span>
             </button>
           )}
+
+        {/* Bloque de Sugerencia / Recomendación de la Hoja de Servicio (editable/borrable) */}
+        {(orden.estado === 'FINALIZADA' || Boolean(orden.hojaServicio)) && (
+          <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 text-xs text-slate-700 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                Sugerencia / Recomendación (Hoja de Servicio)
+              </span>
+              {onActualizarSugerencias && !editandoSugerencias && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {sugerenciasActuales.trim() && (
+                    <button
+                      type="button"
+                      disabled={guardandoSugerencias}
+                      onClick={async () => {
+                        setGuardandoSugerencias(true);
+                        try {
+                          await onActualizarSugerencias(orden.id, { sugerencias: '' });
+                          setSugerenciasTexto('');
+                          toast.success('Sugerencia borrada de la Hoja de Servicio');
+                        } catch (err: any) {
+                          const data = err?.response?.data;
+                          toast.error(
+                            data?.message || data?.mensaje || 'No se pudo borrar la sugerencia.'
+                          );
+                        } finally {
+                          setGuardandoSugerencias(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 hover:border-rose-200 text-[11px] font-bold transition-colors disabled:opacity-60 cursor-pointer"
+                      title="Borrar sugerencia de la Hoja de Servicio"
+                    >
+                      {guardandoSugerencias ? (
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-3 h-3" />
+                      )}
+                      <span>Borrar</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={guardandoSugerencias}
+                    onClick={() => {
+                      setSugerenciasTexto(sugerenciasActuales);
+                      setEditandoSugerencias(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-slate-200 hover:border-sky-200 text-[11px] font-bold transition-colors cursor-pointer"
+                    title="Editar sugerencia de la Hoja de Servicio"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Editar</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {editandoSugerencias ? (
+              <div className="space-y-2 pt-0.5">
+                <textarea
+                  rows={3}
+                  maxLength={2000}
+                  value={sugerenciasTexto}
+                  onChange={(e) => setSugerenciasTexto(e.target.value)}
+                  placeholder="Deja vacío para quitar la sugerencia de la Hoja de Servicio..."
+                  className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 resize-none"
+                />
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={guardandoSugerencias}
+                    onClick={() => {
+                      setEditandoSugerencias(false);
+                      setSugerenciasTexto(sugerenciasActuales);
+                    }}
+                    className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 font-semibold text-[11px] rounded-lg transition-colors cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardandoSugerencias}
+                    onClick={async () => {
+                      setGuardandoSugerencias(true);
+                      try {
+                        const limpio = sugerenciasTexto.trim();
+                        await onActualizarSugerencias?.(orden.id, { sugerencias: limpio });
+                        setEditandoSugerencias(false);
+                        toast.success(
+                          limpio
+                            ? 'Sugerencia actualizada correctamente'
+                            : 'Sugerencia borrada de la Hoja de Servicio'
+                        );
+                      } catch (err: any) {
+                        const data = err?.response?.data;
+                        toast.error(
+                          data?.message || data?.mensaje || 'No se pudo actualizar la sugerencia.'
+                        );
+                      } finally {
+                        setGuardandoSugerencias(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold text-[11px] rounded-lg shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                  >
+                    {guardandoSugerencias ? (
+                      <>
+                        <RefreshCw className="w-3 h-3 animate-spin" />
+                        <span>Guardando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3 h-3" />
+                        <span>Guardar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">
+                {sugerenciasActuales.trim() ? (
+                  sugerenciasActuales
+                ) : (
+                  <span className="text-slate-400 italic">Sin sugerencias registradas</span>
+                )}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Botón Ver Hoja de Servicio Oficial si la orden está finalizada */}
         {orden.estado === 'FINALIZADA' && (

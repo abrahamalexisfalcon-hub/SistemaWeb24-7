@@ -3,6 +3,7 @@ import type {
   OrdenDetalleAdmin,
   CrearOrdenRequest,
   ActualizarIdentificadoresRequest,
+  ActualizarSugerenciasRequest,
   ReaperturarOrdenRequest,
   Afiliado,
   CrearAfiliadoRequest,
@@ -62,6 +63,14 @@ export const adminApi = {
     data: ActualizarIdentificadoresRequest
   ): Promise<OrdenDetalleAdmin> => {
     const response = await api.patch<OrdenDetalleAdmin>(`/admin/ordenes/${id}/identificadores`, data);
+    return response.data;
+  },
+
+  actualizarSugerencias: async (
+    id: number,
+    data: ActualizarSugerenciasRequest
+  ): Promise<OrdenDetalleAdmin> => {
+    const response = await api.patch<OrdenDetalleAdmin>(`/admin/ordenes/${id}/sugerencias`, data);
     return response.data;
   },
 
