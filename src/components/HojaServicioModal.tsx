@@ -78,11 +78,10 @@ const RenglonesTexto: React.FC<{ texto?: string; minLineas?: number }> = ({ text
 
   if (tieneTexto) {
     return (
-      <div className="space-y-1 my-0.5">
+      <div className="my-0.5">
         <p className="text-[10px] text-gray-900 leading-normal font-medium pb-0.5 border-b border-gray-300 whitespace-pre-wrap">
           {limpio}
         </p>
-        <div className="border-b border-gray-300 h-2 w-full" />
       </div>
     );
   }

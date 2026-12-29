@@ -490,7 +490,7 @@ export const AtencionTecnica: React.FC = () => {
         formulario: {
           evaluacionAveria: evaluacion || 'Avería eléctrica identificada en el circuito principal.',
           detalleSolucion: solucion || 'Se realizó mantenimiento preventivo y reemplazo de componentes defectuosos.',
-          sugerencias: sugerencias || 'Evitar sobrecargar las tomas y realizar revisión periódica.',
+          sugerencias: sugerencias.trim(),
           dniAfiliado: orden?.dniAfiliado || undefined,
           materiales: listaMateriales,
         },

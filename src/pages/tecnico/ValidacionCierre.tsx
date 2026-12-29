@@ -292,7 +292,7 @@ export const ValidacionCierre: React.FC = () => {
       const requestPayload: CierreHojaServicioRequest = {
         evaluacionAveria: formularioEfectivo?.evaluacionAveria || 'Mantenimiento preventivo completado satisfactoriamente.',
         detalleSolucion: formularioEfectivo?.detalleSolucion || 'Reemplazo y ajuste de componentes defectuosos.',
-        sugerencias: formularioEfectivo?.sugerencias || 'Revisión técnica periódica recomendada.',
+        sugerencias: formularioEfectivo?.sugerencias?.trim() || '',
         calificacion: promedioCalificacion,
         calificacionAfiliado: promedioCalificacion,
         dniAfiliado: dniLimpio || undefined,
